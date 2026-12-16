@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Plug, PlugZap, RefreshCw, Unplug, Zap, ZapOff } from 'lucide-react'
+import { Lightbulb, LightbulbOff, Plug, PlugZap, RefreshCw, Zap, ZapOff } from 'lucide-react'
 import { POWER_QUEUE, POWER_SOURCES, currentPowerState, formatMinutes, kyivMinutes } from './powerSchedule'
 import { POWER_LIVE_SOURCE, POWER_LIVE_STALE_MS, normalizeLiveReading } from './powerLive'
 
@@ -108,17 +108,15 @@ export default function PowerTimeline({ text, refreshKey, onSource }) {
       ? `${text.powerSince} ${formatMinutes(kyivMinutes(reading.since))}`
       : `${text.powerChecked} ${formatMinutes(kyivMinutes(reading.checkedAt))}`
   }
-  const LiveIcon = live.status === 'unconfigured' ? Unplug : STATE_ICONS[liveTone] ?? Plug
+  // A single lamp, readable from across the room: lit = power on, struck through = off, dim = unknown or stale.
+  const LiveIcon = reading?.state === 'off' ? LightbulbOff : Lightbulb
+  const liveLabel = [text.powerLive, liveHeadline, liveDetail].filter(Boolean).join(' · ')
 
   return (
     <section className="panel power-panel" aria-label={text.powerTitle}>
-      <div className={`power-live is-${liveTone}`} role="status" aria-live="polite">
-        {live.status === 'loading' ? <RefreshCw className="power-live-icon spin" aria-hidden="true" /> : <LiveIcon className="power-live-icon" aria-hidden="true" />}
-        <div className="power-live-copy">
-          <span className="power-label">{text.powerLive}</span>
-          <strong>{liveHeadline}</strong>
-          {liveDetail && <span className="power-detail">{liveDetail}</span>}
-        </div>
+      <div className={`power-live is-${liveTone}`} role="status" aria-live="polite" title={liveLabel}>
+        <LiveIcon className={`power-lamp${live.status === 'loading' ? ' is-loading' : ''}`} strokeWidth={1.5} aria-hidden="true" />
+        <span className="sr-only">{liveLabel}</span>
       </div>
 
       <div className="power-schedule">

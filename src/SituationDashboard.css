@@ -301,34 +301,39 @@
   animation-delay: 60ms;
 }
 
-/* Live (measured) power state: the lead of the row. */
+/* Live (measured) power state: one large lamp leads the row. */
 .power-live {
-  min-width: 0;
-  display: flex;
+  display: grid;
   flex: 0 0 auto;
-  align-items: center;
-  gap: 10px;
+  place-items: center;
 }
 
-.power-live-icon {
-  width: clamp(36px, 3vw, 64px);
-  height: clamp(36px, 3vw, 64px);
-  flex: 0 0 auto;
+.power-lamp {
+  width: clamp(64px, 6.4vw, 132px);
+  height: clamp(64px, 6.4vw, 132px);
   color: var(--text-muted);
+  opacity: 0.45;
+  transition: color 300ms ease-out, opacity 300ms ease-out, filter 300ms ease-out;
 }
 
-.power-live.is-on .power-live-icon {
-  color: var(--power-on);
+.power-live.is-on .power-lamp {
+  color: var(--wx-sun);
+  fill: color-mix(in srgb, var(--wx-sun) 35%, transparent);
+  opacity: 1;
+  filter: drop-shadow(0 2px 10px color-mix(in srgb, var(--wx-sun) 45%, transparent));
 }
 
-.power-live.is-off .power-live-icon {
+.power-live.is-off .power-lamp {
   color: var(--warn);
+  opacity: 1;
 }
 
-.power-live-copy {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.15;
+.power-lamp.is-loading {
+  animation: lamp-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes lamp-pulse {
+  50% { opacity: 0.2; }
 }
 
 .power-label {
@@ -336,23 +341,6 @@
   font-family: 'DM Mono', monospace;
   font-size: var(--fs-label);
   white-space: nowrap;
-}
-
-.power-live-copy strong {
-  color: var(--text-strong);
-  font-size: var(--fs-status);
-  font-weight: 800;
-  white-space: nowrap;
-}
-
-.power-live.is-neutral strong {
-  color: var(--text-muted);
-}
-
-.power-detail {
-  color: var(--text);
-  font-size: var(--fs-label);
-  font-weight: 700;
 }
 
 /* DTEK schedule: the plan, which reality can differ from. */
