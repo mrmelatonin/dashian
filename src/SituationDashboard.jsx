@@ -137,6 +137,14 @@ function weatherForCode(code, locale) {
   return { ...condition, label: COPY[locale].weatherCodes[condition.key] }
 }
 
+function formatForecastDay(date, locale) {
+  return new Intl.DateTimeFormat(locale === 'uk' ? 'uk-UA' : 'en-GB', {
+    weekday: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${date}T12:00:00Z`))
+}
+
 function formatKyivTime(date, locale) {
   return new Intl.DateTimeFormat(locale === 'uk' ? 'uk-UA' : 'en-GB', {
     hour: '2-digit',
@@ -392,7 +400,6 @@ export default function SituationDashboard() {
     wind: Math.round(weather.daily.wind_speed_10m_max[index]),
     ...weatherForCode(weather.daily.weather_code[index], locale),
   })) ?? []
-  const [today, tomorrow] = forecastDays
   const activeStatuses = alertFeed.report?.statuses ?? {}
   const selectedAlert = activeStatuses[regionId]
   const isReportStale = alertFeed.isStale
@@ -517,37 +524,44 @@ export default function SituationDashboard() {
 
           {isLoading && <div className="weather-message"><RefreshCw size={20} className="spin" aria-hidden="true" /> {text.loadingForecast}</div>}
           {!isLoading && weatherError && <div className="weather-message weather-error" role="status">{text.forecastUnavailable}</div>}
-          {!isLoading && !weatherError && weather && today && (
-            <section className="weather" aria-label={text.weather}>
-              <div className="weather-now">
-                <CurrentIcon strokeWidth={1.6} className={`wx-icon wx-${currentCondition.key}`} aria-hidden="true" />
-                <strong className="weather-temp">{Math.round(weather.current.temperature_2m)}°</strong>
-                <span className="weather-condition">{currentCondition.label}</span>
-              </div>
-              <dl className="weather-stats">
-                <div title={`${text.high} / ${text.low}`}>
-                  <dt><span className="sr-only">{text.high} / {text.low}</span><Thermometer aria-hidden="true" /></dt>
-                  <dd>{today.high}°<span className="range-sep">/</span>{today.low}°</dd>
-                </div>
-                <div title={text.rain}>
-                  <dt><span className="sr-only">{text.rain}</span><Droplets aria-hidden="true" /></dt>
-                  <dd>{today.rain ?? 0}%</dd>
-                </div>
-                <div title={text.wind}>
-                  <dt><span className="sr-only">{text.wind}</span><Wind aria-hidden="true" /></dt>
-                  <dd>{Math.round(weather.current.wind_speed_10m)} <span className="unit">{text.windUnit}</span></dd>
-                </div>
-              </dl>
-              {tomorrow && (
-                <div className="weather-tomorrow">
-                  <span className="weather-tomorrow-name">{text.tomorrow}</span>
-                  <tomorrow.Icon strokeWidth={1.6} className={`wx-icon wx-${tomorrow.key}`} aria-hidden="true" />
-                  <span className="sr-only">{tomorrow.label}</span>
-                  <span className="weather-tomorrow-temp">{tomorrow.high}°<span className="range-sep">/</span>{tomorrow.low}°</span>
-                  <span className="weather-tomorrow-rain"><Droplets aria-hidden="true" /><span className="sr-only">{text.rain}</span>{tomorrow.rain ?? 0}%</span>
-                </div>
-              )}
-            </section>
+          {!isLoading && !weatherError && weather && (
+            <div className="day-cards" aria-label={text.weather}>
+              {forecastDays.slice(0, 2).map((day, index) => {
+                const isToday = index === 0
+                const DayIcon = isToday ? CurrentIcon : day.Icon
+                const conditionKey = isToday ? currentCondition.key : day.key
+                const condition = isToday ? currentCondition.label : day.label
+                const mainTemp = isToday ? Math.round(weather.current.temperature_2m) : day.high
+                const wind = isToday ? Math.round(weather.current.wind_speed_10m) : day.wind
+                return (
+                  <article className={`day-card${isToday ? ' is-today' : ''}`} key={day.date}>
+                    <header className="day-card-head">
+                      <span className="day-card-name">{isToday ? text.today : text.tomorrow}</span>
+                      <span className="day-card-condition">{condition}</span>
+                      <span className="day-card-date">{formatForecastDay(day.date, locale)}</span>
+                    </header>
+                    <div className="day-card-body">
+                      <DayIcon strokeWidth={1.6} className={`wx-icon wx-${conditionKey}`} aria-hidden="true" />
+                      <strong className="day-card-temp">{mainTemp}°</strong>
+                      <dl className="day-card-stats">
+                        <div title={`${text.high} / ${text.low}`}>
+                          <dt><span className="sr-only">{text.high} / {text.low}</span><Thermometer aria-hidden="true" /></dt>
+                          <dd>{day.high}°<span className="range-sep">/</span>{day.low}°</dd>
+                        </div>
+                        <div title={text.rain}>
+                          <dt><span className="sr-only">{text.rain}</span><Droplets aria-hidden="true" /></dt>
+                          <dd>{day.rain ?? 0}%</dd>
+                        </div>
+                        <div title={text.wind}>
+                          <dt><span className="sr-only">{text.wind}</span><Wind aria-hidden="true" /></dt>
+                          <dd>{wind} <span className="unit">{text.windUnit}</span></dd>
+                        </div>
+                      </dl>
+                    </div>
+                  </article>
+                )
+              })}
+            </div>
           )}
         </aside>
       </main>
