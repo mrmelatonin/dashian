@@ -12,7 +12,8 @@
   --fs-title: clamp(20px, 1.6vw, 34px);
   --fs-status: clamp(22px, 2vw, 42px);
   --fs-stat: clamp(22px, 1.9vw, 40px);
-  --fs-temp: clamp(56px, 5vw, 112px);
+  --fs-temp: clamp(28px, 2.4vw, 52px);
+  --fs-hero: clamp(36px, 3.6vw, 76px);
 
   --gap: clamp(8px, 0.8vw, 16px);
   --radius: 6px;
@@ -50,6 +51,7 @@
 
   --power-on: #8fbb4f;
   --power-off: #44514a;
+  --power-track: #e1e7e0;
   --power-maybe: #d9a441;
   --power-now: #14231c;
 
@@ -93,11 +95,76 @@
   --wx-fog: #8e9a94;
 
   --power-on: #c5db78;
-  --power-off: #2f3a33;
+  --power-off: #66766c;
+  --power-track: #1a211d;
   --power-maybe: #e0b456;
   --power-now: #ffffff;
 
   color-scheme: dark;
+}
+
+/*
+ * Alert colour field: when the selected region is under a red or yellow alert,
+ * the alert colour floods the page background and the side panel, so the state reads from across the room.
+ */
+.app-shell {
+  --alert-green: #267647;
+  --alert-red: #ba4037;
+  --alert-yellow: #e4bd4c;
+  --alert-neutral: #535f58;
+  --field-ink: #ffffff;
+  --field-ink-muted: rgba(255, 255, 255, 0.86);
+
+  transition: background-color 400ms ease-out;
+}
+
+.app-shell[data-alert='red'] {
+  --page-bg: var(--alert-red);
+}
+
+.app-shell[data-alert='yellow'] {
+  --page-bg: var(--alert-yellow);
+  --field-ink: #29230e;
+  --field-ink-muted: rgba(41, 35, 14, 0.86);
+}
+
+.app-shell[data-alert] .side-panel {
+  border-color: transparent;
+  background: var(--page-bg);
+  box-shadow: none;
+}
+
+.app-shell[data-alert] .region-title,
+.app-shell[data-alert] .region-title svg,
+.app-shell[data-alert] .control-button {
+  color: var(--field-ink);
+}
+
+.app-shell[data-alert] .control-button {
+  border-color: var(--field-ink-muted);
+}
+
+.app-shell[data-alert] .control-button:hover {
+  background: rgba(0, 0, 0, 0.12);
+}
+
+.app-shell[data-alert] .control-button:focus-visible {
+  outline-color: var(--field-ink);
+}
+
+.app-shell[data-alert] .feed-warning {
+  color: var(--field-ink);
+}
+
+.app-shell[data-alert] .fine-print,
+.app-shell[data-alert] .fine-print a {
+  color: var(--field-ink-muted);
+}
+
+.app-shell[data-alert] .fine-print a {
+  color: var(--field-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .sr-only {
@@ -142,6 +209,7 @@
 }
 
 .alert-map-wrap {
+  position: relative;
   min-height: 0;
   padding: var(--gap);
   display: grid;
@@ -193,13 +261,21 @@
 }
 
 .map-message {
-  max-width: 420px;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(420px, calc(100% - 32px));
   padding: 20px;
+  transform: translate(-50%, -50%);
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 12px;
-  color: var(--text-muted);
+  color: var(--text);
+  border: 1px solid var(--panel-line);
+  border-radius: var(--radius);
+  background: var(--panel-bg);
+  box-shadow: var(--panel-shadow);
   font-size: var(--fs-label);
   text-align: center;
 }
@@ -219,11 +295,12 @@
   padding: 10px 14px;
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 18px;
   animation-delay: 60ms;
 }
 
-.power-state {
+/* Live (measured) power state: the lead of the row. */
+.power-live {
   min-width: 0;
   display: flex;
   flex: 0 0 auto;
@@ -231,38 +308,43 @@
   gap: 10px;
 }
 
-.power-state-icon {
-  width: clamp(32px, 2.6vw, 56px);
-  height: clamp(32px, 2.6vw, 56px);
+.power-live-icon {
+  width: clamp(36px, 3vw, 64px);
+  height: clamp(36px, 3vw, 64px);
   flex: 0 0 auto;
   color: var(--text-muted);
 }
 
-.power-state.is-on .power-state-icon {
+.power-live.is-on .power-live-icon {
   color: var(--power-on);
 }
 
-.power-state.is-maybe .power-state-icon {
-  color: var(--power-maybe);
+.power-live.is-off .power-live-icon {
+  color: var(--warn);
 }
 
-.power-state-copy {
+.power-live-copy {
   display: flex;
   flex-direction: column;
   line-height: 1.15;
 }
 
-.power-queue {
+.power-label {
   color: var(--text-muted);
   font-family: 'DM Mono', monospace;
   font-size: var(--fs-label);
+  white-space: nowrap;
 }
 
-.power-state-copy strong {
+.power-live-copy strong {
   color: var(--text-strong);
-  font-size: var(--fs-title);
+  font-size: var(--fs-status);
   font-weight: 800;
   white-space: nowrap;
+}
+
+.power-live.is-neutral strong {
+  color: var(--text-muted);
 }
 
 .power-detail {
@@ -271,24 +353,75 @@
   font-weight: 700;
 }
 
+/* DTEK schedule: the plan, which reality can differ from. */
+.power-schedule {
+  min-width: 0;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  padding-left: 18px;
+  border-left: 1px solid var(--panel-line);
+}
+
+.power-schedule-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+  white-space: nowrap;
+}
+
+.power-schedule-state {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-strong);
+  font-size: var(--fs-body);
+  font-weight: 700;
+}
+
+.power-schedule-state svg {
+  width: 1em;
+  height: 1em;
+  flex: 0 0 auto;
+  align-self: center;
+  color: var(--text-muted);
+}
+
+.power-schedule-state.is-on svg {
+  color: var(--power-on);
+}
+
+.power-schedule-state.is-off svg {
+  color: var(--warn);
+}
+
+.power-schedule-state.is-maybe svg {
+  color: var(--power-maybe);
+}
+
 .power-timeline {
   min-width: 0;
-  flex: 1;
   padding: 0 10px;
 }
 
 .power-bar {
   position: relative;
-  height: clamp(30px, 2.8vw, 56px);
+  height: clamp(24px, 2.4vw, 50px);
   border-radius: 4px;
-  background: var(--power-off);
+  background: var(--power-track);
 }
 
+/* A hairline in the panel colour separates segments, so off hours read as filled blocks, not empty track. */
 .power-segment {
   position: absolute;
   top: 0;
   bottom: 0;
   background: var(--power-off);
+  box-shadow: inset -2px 0 0 var(--panel-bg);
 }
 
 .power-segment.is-on {
@@ -296,7 +429,7 @@
 }
 
 .power-segment.is-maybe {
-  background: repeating-linear-gradient(135deg, var(--power-maybe) 0 6px, var(--power-off) 6px 10px);
+  background: repeating-linear-gradient(135deg, var(--power-maybe) 0 6px, var(--power-track) 6px 10px);
 }
 
 .power-segment:first-child {
@@ -305,6 +438,7 @@
 
 .power-segment:nth-last-child(2) {
   border-radius: 0 4px 4px 0;
+  box-shadow: none;
 }
 
 .power-now {
@@ -321,7 +455,7 @@
 .power-hours {
   position: relative;
   height: 1.4em;
-  margin-top: 6px;
+  margin-top: 4px;
   color: var(--text-muted);
   font-family: 'DM Mono', monospace;
   font-size: var(--fs-label);
@@ -357,16 +491,20 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  overflow: hidden;
   color: var(--text-strong);
   font-size: var(--fs-title);
   font-weight: 800;
   line-height: 1.15;
+}
+
+.region-name {
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.region-title svg {
+.region-title > svg {
   width: 1em;
   height: 1em;
   flex: 0 0 auto;
@@ -413,32 +551,42 @@
   font-weight: 500;
 }
 
+/* The alert status is the hero of the side panel: the first thing read from across the room. */
 .alarm-status {
-  padding: 10px 12px;
+  min-height: 0;
+  padding: clamp(14px, 1.4vw, 28px) clamp(14px, 1.4vw, 28px);
   display: flex;
-  align-items: center;
-  gap: 12px;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: clamp(10px, 1vw, 20px);
   color: #fff;
   border-radius: var(--radius);
-  background: #267647;
+  background: var(--alert-green);
+  transition: background-color 400ms ease-out;
 }
 
 .alarm-status.is-red {
-  background: #ba4037;
+  background: var(--alert-red);
 }
 
 .alarm-status.is-yellow {
   color: #29230e;
-  background: #e4bd4c;
+  background: var(--alert-yellow);
 }
 
 .alarm-status.is-neutral {
-  background: #535f58;
+  background: var(--alert-neutral);
+}
+
+.app-shell[data-alert] .alarm-status {
+  padding-top: 0;
+  padding-bottom: 0;
 }
 
 .status-icon {
-  width: clamp(32px, 2.6vw, 56px);
-  height: clamp(32px, 2.6vw, 56px);
+  width: clamp(40px, 3.6vw, 76px);
+  height: clamp(40px, 3.6vw, 76px);
   flex: 0 0 auto;
 }
 
@@ -446,24 +594,23 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 6px;
 }
 
 .status-copy strong {
-  font-size: var(--fs-status);
+  font-size: var(--fs-hero);
   font-weight: 800;
-  line-height: 1.05;
+  line-height: 1;
+  letter-spacing: -0.01em;
   text-transform: uppercase;
+  text-wrap: balance;
 }
 
 .status-detail {
-  overflow: hidden;
-  font-size: var(--fs-label);
+  font-size: var(--fs-body);
   font-weight: 600;
-  line-height: 1.2;
-  opacity: 0.9;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.25;
+  opacity: 0.92;
 }
 
 .feed-warning {
@@ -473,163 +620,159 @@
   line-height: 1.3;
 }
 
-.day-cards {
-  min-height: 0;
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: var(--gap);
-}
-
-.day-card {
-  min-height: 0;
+/* Weather: secondary, compact — today on one line, tomorrow on another. */
+.weather {
   padding: 10px 12px;
   display: flex;
-  flex: 1;
+  flex: 0 0 auto;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 6px;
+  gap: 8px;
   border: 1px solid var(--card-line);
   border-radius: var(--radius);
   background: var(--card-bg);
 }
 
-.day-card.is-today {
-  border-color: var(--card-today-line);
-  background: var(--card-today-bg);
-}
-
-.day-card-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.day-card-name {
-  color: var(--text-strong);
-  font-size: var(--fs-title);
-  font-weight: 800;
-  line-height: 1.1;
-}
-
-.day-card-date {
-  color: var(--text-muted);
-  font-family: 'DM Mono', monospace;
-  font-size: var(--fs-label);
-  white-space: nowrap;
-}
-
-.day-card-main {
+.weather-now {
   display: flex;
   align-items: center;
   gap: 10px;
 }
 
-.day-card-icon {
-  width: calc(var(--fs-temp) * 1.05);
-  height: calc(var(--fs-temp) * 1.05);
+.wx-icon {
+  width: 1.15em;
+  height: 1.15em;
   flex: 0 0 auto;
   color: var(--wx-cloud);
+  font-size: var(--fs-temp);
 }
 
-.day-card-temp {
+.weather-temp {
   color: var(--text-strong);
   font-size: var(--fs-temp);
   font-weight: 700;
   line-height: 1;
 }
 
-.day-card-condition {
+.weather-condition {
   min-width: 0;
+  overflow: hidden;
   color: var(--text);
   font-size: var(--fs-body);
   font-weight: 600;
-  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.day-card-stats {
+.weather-stats {
   margin: 0;
   display: flex;
-  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 2px 8px;
+  gap: 8px;
 }
 
-.day-card-stats div {
+.weather-stats div {
   display: flex;
   align-items: center;
   gap: 4px;
 }
 
-.day-card-stats dt {
+.weather-stats dt {
   display: flex;
   color: var(--text-muted);
 }
 
-.day-card-stats dt svg {
-  width: 0.9em;
-  height: 0.9em;
-  font-size: var(--fs-stat);
+.weather-stats dt svg,
+.weather-tomorrow-rain svg {
+  width: 0.95em;
+  height: 0.95em;
 }
 
-.day-card-stats dd {
+.weather-stats dd {
   margin: 0;
   color: var(--text-strong);
-  font-size: var(--fs-stat);
+  font-size: var(--fs-body);
   font-weight: 700;
   line-height: 1.1;
   white-space: nowrap;
 }
 
-.day-card-stats .range-sep {
-  margin: 0 2px;
-  color: var(--text-muted);
-  font-weight: 500;
-}
-
-.day-card-stats .unit {
+.weather-stats .unit {
   color: var(--text-muted);
   font-size: var(--fs-label);
   font-weight: 600;
 }
 
+.range-sep {
+  margin: 0 2px;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.weather-tomorrow {
+  padding-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid var(--card-line);
+  color: var(--text);
+  font-size: var(--fs-body);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.weather-tomorrow-name {
+  flex: 1;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.weather-tomorrow .wx-icon {
+  font-size: var(--fs-title);
+}
+
+.weather-tomorrow-rain {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--text-muted);
+}
+
 /* Lucide draws the cloud as the first path (last in cloud-sun); the other paths are sun, drops, flakes or bolt. */
-.day-card-icon path {
+.wx-icon path {
   stroke: currentColor;
 }
 
-.day-card-icon.wx-clear,
-.day-card-icon.wx-partlyCloudy,
-.day-card-icon.wx-thunderstorm {
+.wx-icon.wx-clear,
+.wx-icon.wx-partlyCloudy,
+.wx-icon.wx-thunderstorm {
   color: var(--wx-sun);
 }
 
-.day-card-icon.wx-partlyCloudy path:last-child {
+.wx-icon.wx-partlyCloudy path:last-child {
   color: var(--wx-cloud);
 }
 
-.day-card-icon.wx-fog {
+.wx-icon.wx-fog {
   color: var(--wx-fog);
 }
 
-.day-card-icon.wx-drizzle,
-.day-card-icon.wx-rain {
+.wx-icon.wx-drizzle,
+.wx-icon.wx-rain {
   color: var(--wx-rain);
 }
 
-.day-card-icon.wx-snow {
+.wx-icon.wx-snow {
   color: var(--wx-snow);
 }
 
-.day-card-icon.wx-fog path:first-child,
-.day-card-icon.wx-drizzle path:first-child,
-.day-card-icon.wx-rain path:first-child,
-.day-card-icon.wx-snow path:first-child {
+.wx-icon.wx-fog path:first-child,
+.wx-icon.wx-drizzle path:first-child,
+.wx-icon.wx-rain path:first-child,
+.wx-icon.wx-snow path:first-child {
   color: var(--wx-cloud);
 }
 
-.day-card-icon.wx-thunderstorm path:first-child {
+.wx-icon.wx-thunderstorm path:first-child {
   color: var(--wx-cloud-dark);
 }
 

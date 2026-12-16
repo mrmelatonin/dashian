@@ -31,6 +31,7 @@ A single-page React 19 + Vite app ("Fieldnote" Ukraine situation dashboard): liv
 
 - `src/main.jsx` renders `SituationDashboard`.
 - `src/SituationDashboard.jsx` holds nearly all logic: constants, the alert report parser, data fetching, and rendering. Styles live in `SituationDashboard.css`; `global.css` holds base styles.
+- When the selected region is on a red or yellow alert, `data-alert` on `.app-shell` floods the page background and side panel with the alert colour. A non-home region reverts to Kyiv city after 5 idle minutes (`HOME_REVERT_MS`).
 - `src/locales.js` exports `COPY` (`en` / `uk` UI strings) and `REGION_NAMES_UK`. Every user-facing string needs both locales.
 - Theme and locale persist in `localStorage` under `fieldnote-theme` / `fieldnote-locale`.
 - A 60 s interval bumps `refreshKey`, which re-runs the alert and weather effects.
@@ -56,6 +57,7 @@ A single-page React 19 + Vite app ("Fieldnote" Ukraine situation dashboard): liv
 - Primary source: `raw.githubusercontent.com/Baskerville42/outage-data-ua/main/data/kyiv.json`, a community mirror of the DTEK site data (CORS-enabled). Groups are keyed `GPV27.1`; hourly values `yes|no|first|second|maybe|mfirst|msecond`; day keys are Unix timestamps of Kyiv midnight.
 - Fallback: YASNO public API `app.yasno.ua/api/blackout-service/public/shutdowns/regions/25/dsos/902/planned-outages` through `r.jina.ai` (no CORS headers). Slots are minutes from midnight, types `NotPlanned`/`Definite`; statuses `ScheduleApplies`, `WaitingForSchedule`, `NoShutdowns`, `EmergencyShutdowns`.
 - DTEK's own site and `api.yasno.com.ua` sit behind Incapsula bot protection. alerts.energy needs a paid key that must stay server-side, so it is not used.
+- Live (measured) power state: `src/powerLive.js` exports `POWER_LIVE_SOURCE` (currently `null`, so the indicator reads "Not connected"). A source is `{ name, load(signal) → { state: 'on'|'off', since?, checkedAt } }`; readings older than `POWER_LIVE_STALE_MS` show as stale. The live state leads the power row; the DTEK schedule bar sits beside it, labelled as the schedule.
 
 ### Weather
 

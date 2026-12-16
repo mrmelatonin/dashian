@@ -9,10 +9,13 @@ import {
   CloudSun,
   Droplets,
   ExternalLink,
+  House,
   MapPin,
   Moon,
   RefreshCw,
   ShieldAlert,
+  ShieldCheck,
+  ShieldQuestion,
   Sun,
   Thermometer,
   Wind,
@@ -22,6 +25,8 @@ import { COPY, REGION_NAMES_UK } from './locales'
 import PowerTimeline from './PowerTimeline'
 import './SituationDashboard.css'
 
+const HOME_REGION_ID = 'kyiv-city'
+const HOME_REVERT_MS = 5 * 60 * 1000
 const ALERT_REPORT_URL = 'https://api.alerts.in.ua/v3/alerts/active.md'
 const DISTRICT_MAP_URL = 'https://alerts.in.ua/assets/regions/v2/districts.svg?v=12'
 const FULL_MAP_URL = 'https://alerts.in.ua/assets/map.svg'
@@ -132,14 +137,6 @@ function weatherForCode(code, locale) {
   return { ...condition, label: COPY[locale].weatherCodes[condition.key] }
 }
 
-function formatForecastDay(date, locale) {
-  return new Intl.DateTimeFormat(locale === 'uk' ? 'uk-UA' : 'en-GB', {
-    weekday: 'short',
-    day: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(`${date}T12:00:00Z`))
-}
-
 function formatKyivTime(date, locale) {
   return new Intl.DateTimeFormat(locale === 'uk' ? 'uk-UA' : 'en-GB', {
     hour: '2-digit',
@@ -238,7 +235,7 @@ function formatAreaCount(count, locale) {
 }
 
 export default function SituationDashboard() {
-  const [regionId, setRegionId] = useState('kyiv-city')
+  const [regionId, setRegionId] = useState(HOME_REGION_ID)
   const [theme, setTheme] = useState(() => window.localStorage.getItem('fieldnote-theme') ?? 'dark')
   const [locale, setLocale] = useState(() => window.localStorage.getItem('fieldnote-locale') ?? 'en')
   const [forecast, setForecast] = useState({ regionId: '', data: null, error: '', updatedAt: null })
@@ -373,6 +370,13 @@ export default function SituationDashboard() {
     return () => controller.abort()
   }, [])
 
+  // A stray tap on the map should not leave the wall display on another region: return home after a few idle minutes.
+  useEffect(() => {
+    if (regionId === HOME_REGION_ID) return undefined
+    const timeout = window.setTimeout(() => setRegionId(HOME_REGION_ID), HOME_REVERT_MS)
+    return () => window.clearTimeout(timeout)
+  }, [regionId])
+
   useEffect(() => {
     const interval = window.setInterval(() => setRefreshKey((key) => key + 1), 60_000)
     return () => window.clearInterval(interval)
@@ -388,6 +392,7 @@ export default function SituationDashboard() {
     wind: Math.round(weather.daily.wind_speed_10m_max[index]),
     ...weatherForCode(weather.daily.weather_code[index], locale),
   })) ?? []
+  const [today, tomorrow] = forecastDays
   const activeStatuses = alertFeed.report?.statuses ?? {}
   const selectedAlert = activeStatuses[regionId]
   const isReportStale = alertFeed.isStale
@@ -401,8 +406,12 @@ export default function SituationDashboard() {
   const statusDetail = !hasCurrentReport
     ? isReportStale ? `${text.lastUpdate} ${formatKyivTime(alertFeed.report.reportTime, locale)} ${text.kyiv}` : text.liveStatusUnavailable
     : selectedAlert
-      ? `${formatAreaCount(selectedAlert.areas, locale)} · ${formatKyivTime(alertFeed.report.reportTime, locale)} ${text.kyiv}`
+      ? `${selectedAlert.wholeOblast ? regionId === 'kyiv-city' ? text.wholeCity : text.wholeOblast : formatAreaCount(selectedAlert.areas, locale)} · ${formatKyivTime(alertFeed.report.reportTime, locale)} ${text.kyiv}`
       : `${text.clear} · ${formatKyivTime(alertFeed.report.reportTime, locale)} ${text.kyiv}`
+  const alertField = statusTone === 'red' || statusTone === 'yellow' ? statusTone : undefined
+  const StatusIcon = statusTone === 'green' ? ShieldCheck : statusTone === 'neutral' ? ShieldQuestion : ShieldAlert
+  const homeName = locale === 'uk' ? REGION_NAMES_UK[HOME_REGION_ID] : REGIONS[0].name
+
   useEffect(() => {
     window.localStorage.setItem('fieldnote-theme', theme)
   }, [theme])
@@ -414,11 +423,10 @@ export default function SituationDashboard() {
   }, [locale])
 
   return (
-    <div className="app-shell" data-theme={theme}>
+    <div className="app-shell" data-theme={theme} data-alert={alertField}>
       <main id="overview" className="dashboard">
         <section className="panel map-panel" aria-label={text.mapTitle}>
-          <div className={`alert-map-wrap${isReportStale ? ' is-stale' : ''}`}>
-          {alertFeed.report ? (
+          <div className={`alert-map-wrap${isReportStale || !alertFeed.report ? ' is-stale' : ''}`}>
             <svg className="alert-map" viewBox={areaMap?.viewBox ?? ukraineMap.viewBox} role="img" aria-labelledby="ukraine-map-title ukraine-map-description">
               <title id="ukraine-map-title">{text.mapAriaTitle}</title>
               <desc id="ukraine-map-description">{text.mapAriaDescription}</desc>
@@ -467,11 +475,11 @@ export default function SituationDashboard() {
                 )
               })}
             </svg>
-          ) : (
-            <div className="map-message" role="status">
-              {alertFeed.status === 'loading' ? <><RefreshCw size={19} className="spin" aria-hidden="true" /> {text.loadingAlerts}</> : <>{text.alertUnavailable} <a href="https://alerts.in.ua/" target="_blank" rel="noreferrer">{text.openMap} <ExternalLink size={13} aria-hidden="true" /></a></>}
-            </div>
-          )}
+            {!alertFeed.report && (
+              <div className="map-message" role="status">
+                {alertFeed.status === 'loading' ? <><RefreshCw size={19} className="spin" aria-hidden="true" /> {text.loadingAlerts}</> : <>{text.alertUnavailable} <a href="https://alerts.in.ua/" target="_blank" rel="noreferrer">{text.openMap} <ExternalLink size={13} aria-hidden="true" /></a></>}
+              </div>
+            )}
           </div>
         </section>
 
@@ -479,7 +487,12 @@ export default function SituationDashboard() {
 
         <aside className="panel side-panel" aria-labelledby="region-title">
           <div className="side-header">
-            <h2 id="region-title" className="region-title"><MapPin aria-hidden="true" /> {regionName}</h2>
+            <h2 id="region-title" className="region-title">
+              {regionId === HOME_REGION_ID
+                ? <MapPin aria-hidden="true" />
+                : <button className="control-button home-button" type="button" onClick={() => setRegionId(HOME_REGION_ID)} aria-label={`${text.backHome} ${homeName}`} title={`${text.backHome} ${homeName}`}><House aria-hidden="true" /></button>}
+              <span className="region-name">{regionName}</span>
+            </h2>
             <div className="controls">
               <button className="control-button" type="button" onClick={() => setRefreshKey((key) => key + 1)} aria-label={text.refreshAll} title={text.refreshAll}>
                 <RefreshCw aria-hidden="true" />
@@ -494,7 +507,7 @@ export default function SituationDashboard() {
           </div>
 
           <div className={`alarm-status is-${statusTone}`} role="status" aria-live="polite" aria-atomic="true">
-            <ShieldAlert className="status-icon" strokeWidth={1.8} aria-hidden="true" />
+            <StatusIcon className="status-icon" strokeWidth={1.8} aria-hidden="true" />
             <div className="status-copy">
               <strong>{statusLabel}</strong>
               <span className="status-detail">{statusDetail}</span>
@@ -504,54 +517,46 @@ export default function SituationDashboard() {
 
           {isLoading && <div className="weather-message"><RefreshCw size={20} className="spin" aria-hidden="true" /> {text.loadingForecast}</div>}
           {!isLoading && weatherError && <div className="weather-message weather-error" role="status">{text.forecastUnavailable}</div>}
-          {!isLoading && !weatherError && weather && (
-            <div className="day-cards" aria-label={text.weather}>
-              {forecastDays.slice(0, 2).map((day, index) => {
-                const isToday = index === 0
-                const DayIcon = isToday ? CurrentIcon : day.Icon
-                const conditionKey = isToday ? currentCondition.key : day.key
-                const condition = isToday ? currentCondition.label : day.label
-                const mainTemp = isToday ? Math.round(weather.current.temperature_2m) : day.high
-                const wind = isToday ? Math.round(weather.current.wind_speed_10m) : day.wind
-                return (
-                  <article className={`day-card${isToday ? ' is-today' : ''}`} key={day.date}>
-                    <header className="day-card-head">
-                      <span className="day-card-name">{isToday ? text.today : text.tomorrow}</span>
-                      <span className="day-card-date">{formatForecastDay(day.date, locale)}</span>
-                    </header>
-                    <div className="day-card-main">
-                      <DayIcon strokeWidth={1.6} className={`day-card-icon wx-${conditionKey}`} aria-hidden="true" />
-                      <strong className="day-card-temp">{mainTemp}°</strong>
-                      <span className="day-card-condition">{condition}</span>
-                    </div>
-                    <dl className="day-card-stats">
-                      <div title={`${text.high} / ${text.low}`}>
-                        <dt><span className="sr-only">{text.high} / {text.low}</span><Thermometer aria-hidden="true" /></dt>
-                        <dd>{day.high}°<span className="range-sep">/</span>{day.low}°</dd>
-                      </div>
-                      <div title={text.rain}>
-                        <dt><span className="sr-only">{text.rain}</span><Droplets aria-hidden="true" /></dt>
-                        <dd>{day.rain ?? 0}%</dd>
-                      </div>
-                      <div title={text.wind}>
-                        <dt><span className="sr-only">{text.wind}</span><Wind aria-hidden="true" /></dt>
-                        <dd>{wind} <span className="unit">{text.windUnit}</span></dd>
-                      </div>
-                    </dl>
-                  </article>
-                )
-              })}
-            </div>
+          {!isLoading && !weatherError && weather && today && (
+            <section className="weather" aria-label={text.weather}>
+              <div className="weather-now">
+                <CurrentIcon strokeWidth={1.6} className={`wx-icon wx-${currentCondition.key}`} aria-hidden="true" />
+                <strong className="weather-temp">{Math.round(weather.current.temperature_2m)}°</strong>
+                <span className="weather-condition">{currentCondition.label}</span>
+              </div>
+              <dl className="weather-stats">
+                <div title={`${text.high} / ${text.low}`}>
+                  <dt><span className="sr-only">{text.high} / {text.low}</span><Thermometer aria-hidden="true" /></dt>
+                  <dd>{today.high}°<span className="range-sep">/</span>{today.low}°</dd>
+                </div>
+                <div title={text.rain}>
+                  <dt><span className="sr-only">{text.rain}</span><Droplets aria-hidden="true" /></dt>
+                  <dd>{today.rain ?? 0}%</dd>
+                </div>
+                <div title={text.wind}>
+                  <dt><span className="sr-only">{text.wind}</span><Wind aria-hidden="true" /></dt>
+                  <dd>{Math.round(weather.current.wind_speed_10m)} <span className="unit">{text.windUnit}</span></dd>
+                </div>
+              </dl>
+              {tomorrow && (
+                <div className="weather-tomorrow">
+                  <span className="weather-tomorrow-name">{text.tomorrow}</span>
+                  <tomorrow.Icon strokeWidth={1.6} className={`wx-icon wx-${tomorrow.key}`} aria-hidden="true" />
+                  <span className="sr-only">{tomorrow.label}</span>
+                  <span className="weather-tomorrow-temp">{tomorrow.high}°<span className="range-sep">/</span>{tomorrow.low}°</span>
+                  <span className="weather-tomorrow-rain"><Droplets aria-hidden="true" /><span className="sr-only">{text.rain}</span>{tomorrow.rain ?? 0}%</span>
+                </div>
+              )}
+            </section>
           )}
         </aside>
       </main>
 
       <footer className="fine-print">
         <span>
-          {text.reportSource}: <a href="https://alerts.in.ua/" target="_blank" rel="noreferrer">alerts.in.ua</a> {text.via} {alertFeed.report?.relay ?? 'relay'}
-          {' · '}{text.mapAttribution}
+          {text.sourceAttribution} <a href="https://alerts.in.ua/" target="_blank" rel="noreferrer">alerts.in.ua</a> {text.via} {alertFeed.report?.relay ?? 'relay'}
           {' · '}{text.forecastBy} <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>
-          {powerSource && <>{' · '}{text.powerTitle}: {powerSource}</>}
+          {powerSource && <>{' · '}{text.powerTitle} {powerSource}</>}
         </span>
         <span>{updatedAt ? `${text.forecastUpdated} ${formatKyivTime(updatedAt, locale)} ${text.kyiv}` : ''}</span>
       </footer>
