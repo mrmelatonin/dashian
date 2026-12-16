@@ -54,6 +54,7 @@
   --power-track: #e1e7e0;
   --power-maybe: #d9a441;
   --power-now: #14231c;
+  --power-now-ring: #ffffff;
 
   height: 100vh;
   height: 100dvh;
@@ -99,6 +100,7 @@
   --power-track: #1a211d;
   --power-maybe: #e0b456;
   --power-now: #ffffff;
+  --power-now-ring: #000000;
 
   color-scheme: dark;
 }
@@ -441,15 +443,17 @@
   box-shadow: none;
 }
 
+/* Current-time tick: thick and ringed in the opposite tone, so it holds against both on and off segments. */
 .power-now {
   position: absolute;
-  top: -6px;
-  bottom: -6px;
-  width: 4px;
-  margin-left: -2px;
-  border-radius: 2px;
+  z-index: 1;
+  top: -5px;
+  bottom: -5px;
+  width: 6px;
+  margin-left: -3px;
+  border-radius: 3px;
   background: var(--power-now);
-  box-shadow: 0 0 0 2px var(--panel-bg);
+  box-shadow: 0 0 0 2px var(--power-now-ring);
 }
 
 .power-hours {
