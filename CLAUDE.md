@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Commands
 
-Run from `dashboard/` (the git repo root; the parent `dashian/` folder only holds editor/agent config).
+Run from the repository root (where `package.json` is). Node deps are not committed; run `npm install` first.
 
 - `npm run dev` — Vite dev server with HMR
 - `npm run build` — production build into `docs/` (not `dist/`)
@@ -59,4 +59,4 @@ A single-page React 19 + Vite app ("Fieldnote" Ukraine situation dashboard): liv
 
 ### Weather
 
-Open-Meteo forecast for the selected region's coordinates (`REGIONS`), timezone `Europe/Kyiv`, 4 days. `WEATHER` maps WMO codes to lucide icons and locale keys.
+Open-Meteo forecast for the selected region's coordinates (`REGIONS`), timezone `Europe/Kyiv`, `forecast_days: 2` (today and tomorrow), refetched on region change and on each `refreshKey` tick. `WEATHER` maps WMO codes to lucide icons and locale keys.

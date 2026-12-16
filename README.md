@@ -1,16 +1,29 @@
-# React + Vite
+# Fieldnote: Ukraine situation dashboard
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+A landscape dashboard for a wall-mounted tablet (Nexus 7, 960 × 600 CSS px), read from across the room. It shows:
 
-Currently, two official plugins are available:
+- a live air-raid alert map of Ukraine, colored by raion, with red/yellow severity;
+- today's power outage schedule for one Kyiv queue (DTEK, queue 27.1);
+- current weather and tomorrow's forecast for the selected region.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+The interface is available in English and Ukrainian, with light and dark themes. Data refreshes every 60 seconds.
 
-## React Compiler
+## Data sources
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- Alerts: [alerts.in.ua](https://alerts.in.ua) active-alert report and map assets, fetched through CORS relays (r.jina.ai, AllOrigins).
+- Power: [outage-data-ua](https://github.com/Baskerville42/outage-data-ua) mirror of DTEK data, with the YASNO public API as fallback.
+- Weather: [Open-Meteo](https://open-meteo.com).
 
-## Expanding the Oxlint configuration
+Everything runs in the browser; there is no backend. Always verify urgent alert information on the official alerts.in.ua map.
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+## Development
+
+```sh
+npm install
+npm run dev      # dev server
+npm run lint     # Oxlint
+npm run build    # production build into docs/
+npm run preview  # serve docs/
+```
+
+The built `docs/` folder is committed and served as a static site. See [DEPLOY.md](DEPLOY.md).
