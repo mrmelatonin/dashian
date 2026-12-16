@@ -30,7 +30,7 @@ There is no test suite. Verify changes with `npm run lint` and `npm run build`, 
 A single-page React 19 + Vite app ("Fieldnote" Ukraine situation dashboard): live air-raid alert map plus per-region weather. No backend; everything is fetched from public APIs in the browser.
 
 - `src/main.jsx` renders `SituationDashboard`.
-- `src/SituationDashboard.jsx` holds nearly all logic: constants, the alert report parser, data fetching, and rendering. Styles live in `SituationDashboard.css`; `global.css` holds base styles. `index.css` is an unused Vite template leftover (not imported), so its raw px sizes don't count against the font-size rule.
+- `src/SituationDashboard.jsx` holds nearly all logic: constants, the alert report parser, data fetching, and rendering. Styles live in `SituationDashboard.css`; `global.css` holds base styles.
 - `src/locales.js` exports `COPY` (`en` / `uk` UI strings) and `REGION_NAMES_UK`. Every user-facing string needs both locales.
 - Theme and locale persist in `localStorage` under `fieldnote-theme` / `fieldnote-locale`.
 - A 60 s interval bumps `refreshKey`, which re-runs the alert and weather effects.
