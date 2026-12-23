@@ -39,7 +39,7 @@ A single-page React 19 + Vite app ("Fieldnote" Ukraine situation dashboard): liv
 ### Alert data flow
 
 1. The markdown report `https://api.alerts.in.ua/v3/alerts/active.md` is fetched through CORS relays (`ALERT_RELAYS`: Jina `r.jina.ai`, then AllOrigins), each with a 12 s timeout. Direct browser fetch is blocked by CORS.
-2. `parseAlertReport` reads section `## 3. CURRENT WARNING STATUS`. Each `**Oblast**` heading maps to a region id through `REPORT_REGION_IDS` (English and Ukrainian names). It extracts red/yellow severity, the area count, and per-area statuses. An oblast with no parsed areas is treated as a whole-oblast alert.
+2. `parseAlertReport` reads section `## 3. CURRENT WARNING STATUS`. Each `**Oblast**` heading maps to a region id through `REPORT_REGION_IDS` (English and Ukrainian names). It extracts red/yellow severity, the area count, and per-area statuses. An oblast with no parsed areas is treated as a whole-oblast alert. Jina returns the report flattened onto one line, AllOrigins keeps its line breaks; the parser must read both.
 3. A report older than 5 minutes is marked stale, and the UI shows a neutral or stale status instead of green.
 4. Relay requests use `cache: 'no-store'`: AllOrigins sends `max-age=300, stale-while-revalidate=86400`, so the browser cache could otherwise supply a day-old report. A stale report makes the loader try the next relay and keep the newest one.
 5. When no relay delivers a current report, each failure shows as a closable message in the map's top left corner (`relayErrors`: relay, time the failure began, error text). A closed message stays closed until the feed recovers; one current report clears them all. The browser's `online` event triggers an immediate retry.

@@ -234,15 +234,16 @@ function mapAreaStatus(location, report) {
   return oblastStatus?.wholeOblast ? oblastStatus : null
 }
 
+// Relays can flatten the report onto one line (Jina does), so nothing here may depend on line breaks.
 function parseAlertReport(markdown) {
-  const section = markdown.match(/## 3\. CURRENT WARNING STATUS\s*([\s\S]*?)(?=\n## 4\.)/)?.[1]
+  const section = markdown.match(/## 3\. CURRENT WARNING STATUS\s*([\s\S]*?)(?=\s## 4\.)/)?.[1]
   const reportTime = markdown.match(/\b(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2})\b/)?.[1]
 
   if (!section || !reportTime) throw new RelayError('format')
 
   const statuses = {}
   const areaStatuses = {}
-  for (const entry of section.split(/(?=^\*\*[^*]+\*\*)/m)) {
+  for (const entry of section.split(/(?=\*\*[^*]+\*\*\s+—)/)) {
     const block = entry.trim()
     const heading = block.match(/^\*\*([^*]+)\*\*/)?.[1]
     if (!heading || heading === 'Nominal alerts in occupied territory') continue
@@ -273,7 +274,6 @@ function parseAlertReport(markdown) {
     statuses,
     areaStatuses,
     reportTime: new Date(reportTime),
-    warningSummary: markdown.match(/WARNING STATE\s+([^\n]+)/)?.[1]?.trim() ?? '',
     summary: markdown.match(/WARNING STATE\s+ACTIVE\s+[—-]\s+(\d+)\s+areas?\s+in\s+(\d+)\s+oblasts?\s*\((\d+)\s+red,\s*(\d+)\s+yellow\)/i)?.slice(1).map(Number),
   }
 }
