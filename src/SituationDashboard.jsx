@@ -19,6 +19,7 @@ import {
   Sun,
   Thermometer,
   Wind,
+  X,
 } from 'lucide-react'
 import ukraineMap from '@svg-maps/ukraine'
 import { COPY, REGION_NAMES_UK } from './locales'
@@ -27,6 +28,8 @@ import './SituationDashboard.css'
 
 const HOME_REGION_ID = 'kyiv-city'
 const HOME_REVERT_MS = 5 * 60 * 1000
+const REPORT_STALE_MS = 5 * 60 * 1000
+const RELAY_TIMEOUT_MS = 12_000
 const ALERT_REPORT_URL = 'https://api.alerts.in.ua/v3/alerts/active.md'
 const DISTRICT_MAP_URL = 'https://alerts.in.ua/assets/regions/v2/districts.svg?v=12'
 const FULL_MAP_URL = 'https://alerts.in.ua/assets/map.svg'
@@ -153,6 +156,47 @@ function formatKyivTime(date, locale) {
   }).format(date)
 }
 
+function formatErrorDate(date, locale) {
+  return new Intl.DateTimeFormat(locale === 'uk' ? 'uk-UA' : 'en-GB', {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'Europe/Kyiv',
+  }).format(date)
+}
+
+function isReportOld(report) {
+  return Date.now() - report.reportTime.getTime() > REPORT_STALE_MS
+}
+
+// Failures are stored as a kind plus detail, so the message follows the language switch.
+class RelayError extends Error {
+  constructor(kind, detail = '') {
+    super(`${kind} ${detail}`.trim())
+    this.kind = kind
+    this.detail = detail
+  }
+}
+
+function describeRelayError(error) {
+  if (error instanceof RelayError) return { kind: error.kind, detail: error.detail }
+  if (error.name === 'TimeoutError') return { kind: 'timeout', detail: RELAY_TIMEOUT_MS / 1000 }
+  if (!navigator.onLine) return { kind: 'offline', detail: '' }
+  return { kind: 'network', detail: error.message }
+}
+
+async function loadRelayReport(relay, signal) {
+  // no-store: AllOrigins marks responses as reusable for up to a day, which would put an old report on the map.
+  const response = await fetch(relay.url, { signal, cache: 'no-store' })
+  if (!response.ok) throw new RelayError('http', response.status)
+  const markdown = await response.text()
+  // Jina answers 200 even when alerts.in.ua itself failed, and names the real status in its preamble.
+  const sourceStatus = markdown.match(/^Warning: Target URL returned error (\d+)/m)?.[1]
+  if (sourceStatus) throw new RelayError('source', sourceStatus)
+  return parseAlertReport(markdown)
+}
+
 function normalizeAreaName(name) {
   return name
     .normalize('NFC')
@@ -190,15 +234,16 @@ function mapAreaStatus(location, report) {
   return oblastStatus?.wholeOblast ? oblastStatus : null
 }
 
+// Relays can flatten the report onto one line (Jina does), so nothing here may depend on line breaks.
 function parseAlertReport(markdown) {
-  const section = markdown.match(/## 3\. CURRENT WARNING STATUS\s*([\s\S]*?)(?=\n## 4\.)/)?.[1]
+  const section = markdown.match(/## 3\. CURRENT WARNING STATUS\s*([\s\S]*?)(?=\s## 4\.)/)?.[1]
   const reportTime = markdown.match(/\b(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2})\b/)?.[1]
 
-  if (!section || !reportTime) throw new Error('The alert report format could not be read.')
+  if (!section || !reportTime) throw new RelayError('format')
 
   const statuses = {}
   const areaStatuses = {}
-  for (const entry of section.split(/(?=^\*\*[^*]+\*\*)/m)) {
+  for (const entry of section.split(/(?=\*\*\p{L}[^*]*\*\*)/u)) {
     const block = entry.trim()
     const heading = block.match(/^\*\*([^*]+)\*\*/)?.[1]
     if (!heading || heading === 'Nominal alerts in occupied territory') continue
@@ -229,7 +274,6 @@ function parseAlertReport(markdown) {
     statuses,
     areaStatuses,
     reportTime: new Date(reportTime),
-    warningSummary: markdown.match(/WARNING STATE\s+([^\n]+)/)?.[1]?.trim() ?? '',
     summary: markdown.match(/WARNING STATE\s+ACTIVE\s+[—-]\s+(\d+)\s+areas?\s+in\s+(\d+)\s+oblasts?\s*\((\d+)\s+red,\s*(\d+)\s+yellow\)/i)?.slice(1).map(Number),
   }
 }
@@ -248,6 +292,7 @@ export default function SituationDashboard() {
   const [locale, setLocale] = useState(() => window.localStorage.getItem('fieldnote-locale') ?? 'en')
   const [forecast, setForecast] = useState({ regionId: '', data: null, error: '', updatedAt: null })
   const [alertFeed, setAlertFeed] = useState({ report: null, error: '', status: 'loading', isStale: false })
+  const [relayErrors, setRelayErrors] = useState([])
   const [areaMap, setAreaMap] = useState(null)
   const [refreshKey, setRefreshKey] = useState(0)
   const [powerSource, setPowerSource] = useState('')
@@ -295,33 +340,41 @@ export default function SituationDashboard() {
     const loadReport = async () => {
       controller?.abort()
       controller = new AbortController()
-      let relayError
+      const failures = []
+      let newest = null
 
       for (const relay of ALERT_RELAYS) {
         try {
-          const timeoutSignal = AbortSignal.timeout(12_000)
-          const signal = AbortSignal.any([controller.signal, timeoutSignal])
-          const response = await fetch(relay.url, { signal })
-          if (!response.ok) throw new Error(`${relay.name} relay returned ${response.status}.`)
-          const report = parseAlertReport(await response.text())
-          const isStale = Date.now() - report.reportTime.getTime() > 5 * 60 * 1000
-          if (isActive) setAlertFeed({ report: { ...report, relay: relay.name }, error: '', status: 'ready', isStale })
-          return
+          const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(RELAY_TIMEOUT_MS)])
+          const report = { ...await loadRelayReport(relay, signal), relay: relay.name }
+          if (!newest || report.reportTime > newest.reportTime) newest = report
+          if (!isReportOld(report)) break
+          failures.push({ relay: relay.name, kind: 'stale', detail: report.reportTime })
         } catch (error) {
           if (controller.signal.aborted) return
-          relayError = error
+          console.warn(`Alert report relay failed: ${relay.name}.`, error)
+          failures.push({ relay: relay.name, ...describeRelayError(error) })
         }
       }
 
-      if (isActive) {
-        setAlertFeed((previous) => ({
-          ...previous,
-          error: true,
-          status: previous.report ? 'ready' : 'error',
-          isStale: previous.report ? Date.now() - previous.report.reportTime.getTime() > 5 * 60 * 1000 : false,
-        }))
-      }
-      console.warn('All alert report relays failed.', relayError)
+      if (!isActive) return
+      const isRestored = Boolean(newest) && !isReportOld(newest)
+
+      setAlertFeed((previous) => {
+        const report = !newest || previous.report?.reportTime > newest.reportTime ? previous.report : newest
+        return {
+          report,
+          error: !isRestored,
+          status: report ? 'ready' : 'error',
+          isStale: report ? isReportOld(report) : false,
+        }
+      })
+      // One working relay is a working connection. Until then, keep when each failure began and whether it was closed.
+      const failedAt = new Date()
+      setRelayErrors((previous) => isRestored ? [] : failures.map((failure) => {
+        const known = previous.find((item) => item.relay === failure.relay)
+        return { ...failure, since: known?.since ?? failedAt, isClosed: known?.isClosed ?? false }
+      }))
     }
 
     void loadReport()
@@ -390,6 +443,13 @@ export default function SituationDashboard() {
     return () => window.clearInterval(interval)
   }, [])
 
+  // Retry as soon as the device is back online instead of waiting for the next minute.
+  useEffect(() => {
+    const refresh = () => setRefreshKey((key) => key + 1)
+    window.addEventListener('online', refresh)
+    return () => window.removeEventListener('online', refresh)
+  }, [])
+
   const currentCondition = weather ? weatherForCode(weather.current.weather_code, locale) : null
   const CurrentIcon = currentCondition?.Icon ?? CloudSun
   const forecastDays = weather?.daily.time.map((date, index) => ({
@@ -417,6 +477,12 @@ export default function SituationDashboard() {
       : `${text.clear} · ${formatKyivTime(alertFeed.report.reportTime, locale)} ${text.kyiv}`
   const alertField = statusTone === 'red' || statusTone === 'yellow' ? statusTone : undefined
   const StatusIcon = statusTone === 'green' ? ShieldCheck : statusTone === 'neutral' ? ShieldQuestion : ShieldAlert
+  const relayErrorText = ({ kind, detail }) => (
+    text.relayErrors[kind].replace('{detail}', kind === 'stale' ? formatErrorDate(detail, locale) : detail)
+  )
+  const closeRelayError = (relay) => setRelayErrors((previous) => (
+    previous.map((item) => item.relay === relay ? { ...item, isClosed: true } : item)
+  ))
   const homeName = locale === 'uk' ? REGION_NAMES_UK[HOME_REGION_ID] : REGIONS[0].name
 
   useEffect(() => {
@@ -482,6 +548,19 @@ export default function SituationDashboard() {
                 )
               })}
             </svg>
+            <ul className="map-errors" role="status" aria-label={text.connectionErrors}>
+              {relayErrors.filter((item) => !item.isClosed).map((item) => (
+                <li className="map-error" key={item.relay}>
+                  <div className="map-error-copy">
+                    <span className="map-error-head"><strong>{item.relay}</strong> <time dateTime={item.since.toISOString()}>{formatErrorDate(item.since, locale)}</time></span>
+                    <span>{relayErrorText(item)}</span>
+                  </div>
+                  <button className="control-button" type="button" onClick={() => closeRelayError(item.relay)} aria-label={`${text.closeError}: ${item.relay}`} title={text.closeError}>
+                    <X aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
+            </ul>
             {!alertFeed.report && (
               <div className="map-message" role="status">
                 {alertFeed.status === 'loading' ? <><RefreshCw size={19} className="spin" aria-hidden="true" /> {text.loadingAlerts}</> : <>{text.alertUnavailable} <a href="https://alerts.in.ua/" target="_blank" rel="noreferrer">{text.openMap} <ExternalLink size={13} aria-hidden="true" /></a></>}

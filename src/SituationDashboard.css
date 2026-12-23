@@ -290,6 +290,59 @@
   font-weight: 700;
 }
 
+/* Connection errors: stacked in the map's top left corner until closed or until the feed recovers. */
+.map-errors {
+  position: absolute;
+  z-index: 1;
+  top: var(--gap);
+  left: var(--gap);
+  max-width: calc(100% - 2 * var(--gap));
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  list-style: none;
+}
+
+.map-error {
+  padding: 6px 6px 6px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--text);
+  border: 1px solid var(--warn);
+  border-radius: var(--radius);
+  background: var(--panel-bg);
+  box-shadow: var(--panel-shadow);
+  font-size: var(--fs-label);
+  line-height: 1.3;
+}
+
+.map-error-copy {
+  min-width: 0;
+  display: grid;
+  overflow-wrap: anywhere;
+}
+
+.map-error-head strong {
+  color: var(--warn);
+}
+
+.map-error-head time {
+  margin-left: 6px;
+  color: var(--text-muted);
+}
+
+.map-error .control-button,
+.app-shell[data-alert] .map-error .control-button {
+  min-width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+  color: var(--text-strong);
+  border-color: transparent;
+}
+
 /* Power outage timeline */
 
 .power-panel {
