@@ -243,7 +243,7 @@ function parseAlertReport(markdown) {
 
   const statuses = {}
   const areaStatuses = {}
-  for (const entry of section.split(/(?=\*\*[^*]+\*\*\s+—)/)) {
+  for (const entry of section.split(/(?=\*\*\p{L}[^*]*\*\*)/u)) {
     const block = entry.trim()
     const heading = block.match(/^\*\*([^*]+)\*\*/)?.[1]
     if (!heading || heading === 'Nominal alerts in occupied territory') continue
