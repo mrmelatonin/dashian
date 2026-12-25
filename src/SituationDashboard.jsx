@@ -28,13 +28,17 @@ import './SituationDashboard.css'
 
 const HOME_REGION_ID = 'kyiv-city'
 const HOME_REVERT_MS = 5 * 60 * 1000
-const REPORT_STALE_MS = 5 * 60 * 1000
+// alerts.in.ua rewrites the report when an alert changes and otherwise only every few minutes, so a quiet report ages normally.
+const REPORT_STALE_MS = 15 * 60 * 1000
 const RELAY_TIMEOUT_MS = 12_000
+const RELAY_ROUNDS = 2
+const RELAY_RETRY_DELAY_MS = 5_000
 const ALERT_REPORT_URL = 'https://api.alerts.in.ua/v3/alerts/active.md'
 const DISTRICT_MAP_URL = 'https://alerts.in.ua/assets/regions/v2/districts.svg?v=12'
 const FULL_MAP_URL = 'https://alerts.in.ua/assets/map.svg'
 const ALERT_RELAYS = [
-  { name: 'Jina AI', url: `https://r.jina.ai/${ALERT_REPORT_URL}` },
+  // Without x-no-cache Jina may answer with its own copy, up to an hour old.
+  { name: 'Jina AI', url: `https://r.jina.ai/${ALERT_REPORT_URL}`, headers: { 'x-no-cache': 'true' } },
   { name: 'AllOrigins', url: `https://api.allorigins.win/raw?url=${encodeURIComponent(ALERT_REPORT_URL)}` },
 ]
 const REPORT_REGION_IDS = {
@@ -181,14 +185,24 @@ class RelayError extends Error {
 
 function describeRelayError(error) {
   if (error instanceof RelayError) return { kind: error.kind, detail: error.detail }
-  if (error.name === 'TimeoutError') return { kind: 'timeout', detail: RELAY_TIMEOUT_MS / 1000 }
   if (!navigator.onLine) return { kind: 'offline', detail: '' }
   return { kind: 'network', detail: error.message }
 }
 
-async function loadRelayReport(relay, signal) {
+async function loadRelayReport(relay, cancelSignal) {
+  const timeoutSignal = AbortSignal.timeout(RELAY_TIMEOUT_MS)
+  try {
+    return await fetchRelayReport(relay, AbortSignal.any([cancelSignal, timeoutSignal]))
+  } catch (error) {
+    // Ask the signal, not the error: some browsers report a timeout as "The user aborted a request".
+    if (timeoutSignal.aborted && !cancelSignal.aborted) throw new RelayError('timeout', RELAY_TIMEOUT_MS / 1000)
+    throw error
+  }
+}
+
+async function fetchRelayReport(relay, signal) {
   // no-store: AllOrigins marks responses as reusable for up to a day, which would put an old report on the map.
-  const response = await fetch(relay.url, { signal, cache: 'no-store' })
+  const response = await fetch(relay.url, { signal, cache: 'no-store', headers: relay.headers })
   if (!response.ok) throw new RelayError('http', response.status)
   const markdown = await response.text()
   // Jina answers 200 even when alerts.in.ua itself failed, and names the real status in its preamble.
@@ -340,21 +354,29 @@ export default function SituationDashboard() {
     const loadReport = async () => {
       controller?.abort()
       controller = new AbortController()
-      const failures = []
+      let failures = []
       let newest = null
 
-      for (const relay of ALERT_RELAYS) {
-        try {
-          const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(RELAY_TIMEOUT_MS)])
-          const report = { ...await loadRelayReport(relay, signal), relay: relay.name }
-          if (!newest || report.reportTime > newest.reportTime) newest = report
-          if (!isReportOld(report)) break
-          failures.push({ relay: relay.name, kind: 'stale', detail: report.reportTime })
-        } catch (error) {
+      // A single hiccup is common, so every relay gets a second try before an error reaches the screen.
+      for (let round = 1; round <= RELAY_ROUNDS; round += 1) {
+        if (round > 1) {
+          await new Promise((resolve) => { window.setTimeout(resolve, RELAY_RETRY_DELAY_MS) })
           if (controller.signal.aborted) return
-          console.warn(`Alert report relay failed: ${relay.name}.`, error)
-          failures.push({ relay: relay.name, ...describeRelayError(error) })
         }
+        failures = []
+        for (const relay of ALERT_RELAYS) {
+          try {
+            const report = { ...await loadRelayReport(relay, controller.signal), relay: relay.name }
+            if (!newest || report.reportTime > newest.reportTime) newest = report
+            if (!isReportOld(report)) break
+            failures.push({ relay: relay.name, kind: 'stale', detail: report.reportTime })
+          } catch (error) {
+            if (controller.signal.aborted) return
+            console.warn(`Alert report relay failed: ${relay.name}.`, error)
+            failures.push({ relay: relay.name, ...describeRelayError(error) })
+          }
+        }
+        if (newest && !isReportOld(newest)) break
       }
 
       if (!isActive) return
